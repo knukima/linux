@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/*
- * Copyright (c) 2020 Collabora Ltd.
- */
+// Copyright (c) 2020 Collabora Ltd.
 #include <linux/arm-smccc.h>
 #include <linux/clk.h>
 #include <linux/clk-provider.h>
@@ -19,6 +17,7 @@
 #include <linux/soc/mediatek/mtk_sip_svc.h>
 
 #include "mt6735-pm-domains.h"
+#include "mt6789-pm-domains.h"
 #include "mt6795-pm-domains.h"
 #include "mt6858-pm-domains.h"
 #include "mt6893-pm-domains.h"
@@ -58,7 +57,7 @@
 
 #define MTK_SIP_KERNEL_HWCCF_CONTROL	MTK_SIP_SMC_CMD(0x540)
 
-/* Secure MTCMOS commands for modem subsystem */
+// Secure MTCMOS commands for modem subsystem
 #define MTK_MD_MTCMOS_ENABLE		18
 #define MTK_MD_MTCMOS_DISABLE		19
 
@@ -100,7 +99,7 @@ static bool scpsys_domain_is_on(struct scpsys_domain *pd)
 	regmap_read(scpsys->base, pd->data->pwr_sta2nd_offs, &status2);
 	status2 &= mask2;
 
-	/* A domain is on when both status bits are set. */
+	// A domain is on when both status bits are set.
 	return status && status2;
 }
 
@@ -113,7 +112,7 @@ static bool scpsys_hwv_domain_is_disable_done(struct scpsys_domain *pd)
 
 	regmap_multi_reg_read(pd->scpsys->base, regs, val, 2);
 
-	/* Disable is done when the bit is set in DONE, cleared in CLR_STA */
+	// Disable is done when the bit is set in DONE, cleared in CLR_STA
 	return (val[0] & mask) && !(val[1] & mask);
 }
 
@@ -126,7 +125,7 @@ static bool scpsys_hwv_domain_is_enable_done(struct scpsys_domain *pd)
 
 	regmap_multi_reg_read(pd->scpsys->base, regs, val, 3);
 
-	/* Enable is done when the bit is set in DONE and EN, cleared in SET_STA */
+	// Enable is done when the bit is set in DONE and EN, cleared in SET_STA
 	return (val[0] & mask) && (val[1] & mask) && !(val[2] & mask);
 }
 
@@ -154,7 +153,7 @@ static int scpsys_sram_enable(struct scpsys_domain *pd)
 		expected_ack = 0;
 	}
 
-	/* Either wait until SRAM_PDN_ACK all 1 or 0 */
+	// Either wait until SRAM_PDN_ACK all 1 or 0
 	ret = regmap_read_poll_timeout(scpsys->base, pd->data->ctl_offs, tmp,
 				       (tmp & pdn_ack) == expected_ack,
 				       MTK_POLL_DELAY_US, MTK_POLL_TIMEOUT);
@@ -190,7 +189,7 @@ static int scpsys_sram_disable(struct scpsys_domain *pd)
 		expected_ack = pdn_ack;
 	}
 
-	/* Either wait until SRAM_PDN_ACK all 1 or 0 */
+	// Either wait until SRAM_PDN_ACK all 1 or 0
 	return regmap_read_poll_timeout(scpsys->base, pd->data->ctl_offs, tmp,
 					(tmp & pdn_ack) == expected_ack,
 					MTK_POLL_DELAY_US, MTK_POLL_TIMEOUT);
@@ -336,12 +335,12 @@ static int scpsys_hwv_power_on(struct generic_pm_domain *genpd)
 	if (ret)
 		goto err_reg;
 
-	/* For HWV the subsys clocks refer to the HWV low power subsystem */
+	// For HWV the subsys clocks refer to the HWV low power subsystem
 	ret = clk_bulk_prepare_enable(pd->num_subsys_clks, pd->subsys_clks);
 	if (ret)
 		goto err_disable_clks;
 
-	/* Make sure the HW Voter is idle and able to accept commands */
+	// Make sure the HW Voter is idle and able to accept commands
 	ret = regmap_read_poll_timeout_atomic(scpsys->base, hwv->done, val,
 					      val & BIT(hwv->setclr_bit),
 					      MTK_HWV_POLL_DELAY_US,
@@ -351,16 +350,12 @@ static int scpsys_hwv_power_on(struct generic_pm_domain *genpd)
 		goto err_disable_subsys_clks;
 	}
 
-	/*
-	 * Instruct the HWV to power on the MTCMOS (power domain): after that,
-	 * the same bit will be unset immediately by the hardware.
-	 */
+	// Instruct the HWV to power on the MTCMOS (power domain): after that,
+	// the same bit will be unset immediately by the hardware.
 	regmap_write(scpsys->base, hwv->set, BIT(hwv->setclr_bit));
 
-	/*
-	 * Wait until the HWV sets the bit again, signalling that its internal
-	 * state machine was started and it now processing the vote command.
-	 */
+	// Wait until the HWV sets the bit again, signalling that its internal
+	// state machine was started and it now processing the vote command.
 	ret = regmap_read_poll_timeout_atomic(scpsys->base, hwv->set, val,
 					      val & BIT(hwv->setclr_bit),
 					      MTK_HWV_PREPARE_DELAY_US,
@@ -370,7 +365,7 @@ static int scpsys_hwv_power_on(struct generic_pm_domain *genpd)
 		goto err_disable_subsys_clks;
 	}
 
-	/* Wait for ACK, signalling that the MTCMOS was enabled */
+	// Wait for ACK, signalling that the MTCMOS was enabled
 	ret = readx_poll_timeout_atomic(scpsys_hwv_domain_is_enable_done, pd, val, val,
 					MTK_HWV_POLL_DELAY_US, MTK_HWV_POLL_TIMEOUT);
 	if (ret) {
@@ -378,7 +373,7 @@ static int scpsys_hwv_power_on(struct generic_pm_domain *genpd)
 		goto err_disable_subsys_clks;
 	}
 
-	/* It's done! Disable the HWV low power subsystem clocks */
+	// It's done! Disable the HWV low power subsystem clocks
 	clk_bulk_disable_unprepare(pd->num_subsys_clks, pd->subsys_clks);
 
 	if (MTK_SCPD_CAPS(pd, MTK_SCPD_INFRA_PWR_CTL))
@@ -415,7 +410,7 @@ static int scpsys_hwv_power_off_internal(struct scpsys_domain *pd)
 	if (ret)
 		goto err_infra;
 
-	/* Make sure the HW Voter is idle and able to accept commands */
+	// Make sure the HW Voter is idle and able to accept commands
 	ret = regmap_read_poll_timeout_atomic(scpsys->base, hwv->done, val,
 					      val & BIT(hwv->setclr_bit),
 					      MTK_HWV_POLL_DELAY_US,
@@ -424,16 +419,12 @@ static int scpsys_hwv_power_off_internal(struct scpsys_domain *pd)
 		goto err_disable_subsys_clks;
 
 
-	/*
-	 * Instruct the HWV to power off the MTCMOS (power domain): differently
-	 * from poweron, the bit will be kept set.
-	 */
+	// Instruct the HWV to power off the MTCMOS (power domain): differently
+	// from poweron, the bit will be kept set.
 	regmap_write(scpsys->base, hwv->clr, BIT(hwv->setclr_bit));
 
-	/*
-	 * Wait until the HWV clears the bit, signalling that its internal
-	 * state machine was started and it now processing the clear command.
-	 */
+	// Wait until the HWV clears the bit, signalling that its internal
+	// state machine was started and it now processing the clear command.
 	ret = regmap_read_poll_timeout_atomic(scpsys->base, hwv->clr, val,
 					      !(val & BIT(hwv->setclr_bit)),
 					      MTK_HWV_PREPARE_DELAY_US,
@@ -441,10 +432,10 @@ static int scpsys_hwv_power_off_internal(struct scpsys_domain *pd)
 	if (ret)
 		goto err_disable_subsys_clks;
 
-	/* Poweroff needs 100us for the HW to stabilize */
+	// Poweroff needs 100us for the HW to stabilize
 	udelay(100);
 
-	/* Wait for ACK, signalling that the MTCMOS was disabled */
+	// Wait for ACK, signalling that the MTCMOS was disabled
 	ret = readx_poll_timeout_atomic(scpsys_hwv_domain_is_disable_done, pd, val, val,
 					MTK_HWV_POLL_DELAY_US, MTK_HWV_POLL_TIMEOUT);
 	if (ret)
@@ -481,11 +472,11 @@ static int scpsys_ctl_pwrseq_on(struct scpsys_domain *pd)
 	bool do_rtff_nrestore, tmp;
 	int ret;
 
-	/* subsys power on */
+	// subsys power on
 	regmap_set_bits(scpsys->base, pd->data->ctl_offs, PWR_ON_BIT);
 	regmap_set_bits(scpsys->base, pd->data->ctl_offs, PWR_ON_2ND_BIT);
 
-	/* wait until PWR_ACK = 1 */
+	// wait until PWR_ACK = 1
 	ret = readx_poll_timeout(scpsys_domain_is_on, pd, tmp, tmp, MTK_POLL_DELAY_US,
 				 MTK_POLL_TIMEOUT);
 	if (ret < 0)
@@ -495,13 +486,11 @@ static int scpsys_ctl_pwrseq_on(struct scpsys_domain *pd)
 	regmap_clear_bits(scpsys->base, pd->data->ctl_offs, PWR_ISO_BIT);
 	regmap_set_bits(scpsys->base, pd->data->ctl_offs, PWR_RST_B_BIT);
 
-	/*
-	 * RTFF HW state may be modified by secure world or remote processors.
-	 *
-	 * With the only exception of STOR_UFS, which always needs save/restore,
-	 * check if this power domain's RTFF is already on before trying to do
-	 * the NRESTORE procedure, otherwise the system will lock up.
-	 */
+	// RTFF HW state may be modified by secure world or remote processors.
+	//
+	// With the only exception of STOR_UFS, which always needs save/restore,
+	// check if this power domain's RTFF is already on before trying to do
+	// the NRESTORE procedure, otherwise the system will lock up.
 	switch (pd->data->rtff_type) {
 	case SCPSYS_RTFF_TYPE_GENERIC:
 	case SCPSYS_RTFF_TYPE_PCIE_PHY:
@@ -513,7 +502,7 @@ static int scpsys_ctl_pwrseq_on(struct scpsys_domain *pd)
 		break;
 	}
 	case SCPSYS_RTFF_TYPE_STOR_UFS:
-		/* STOR_UFS always needs NRESTORE */
+		// STOR_UFS always needs NRESTORE
 		do_rtff_nrestore = true;
 		break;
 	default:
@@ -521,7 +510,7 @@ static int scpsys_ctl_pwrseq_on(struct scpsys_domain *pd)
 		break;
 	}
 
-	/* Return early if RTFF NRESTORE shall not be done */
+	// Return early if RTFF NRESTORE shall not be done
 	if (!do_rtff_nrestore)
 		return 0;
 
@@ -577,10 +566,10 @@ static int scpsys_ctl_pwrseq_off(struct scpsys_domain *pd)
 		break;
 	}
 
-	/* subsys power off */
+	// subsys power off
 	regmap_set_bits(scpsys->base, pd->data->ctl_offs, PWR_ISO_BIT);
 
-	/* Wait for RTFF HW to sync buck isolation state if this is PCIe PHY RTFF */
+	// Wait for RTFF HW to sync buck isolation state if this is PCIe PHY RTFF
 	if (pd->data->rtff_type == SCPSYS_RTFF_TYPE_PCIE_PHY)
 		udelay(1);
 
@@ -589,7 +578,7 @@ static int scpsys_ctl_pwrseq_off(struct scpsys_domain *pd)
 	regmap_clear_bits(scpsys->base, pd->data->ctl_offs, PWR_ON_2ND_BIT);
 	regmap_clear_bits(scpsys->base, pd->data->ctl_offs, PWR_ON_BIT);
 
-	/* wait until PWR_ACK = 0 */
+	// wait until PWR_ACK = 0
 	ret = readx_poll_timeout(scpsys_domain_is_on, pd, tmp, !tmp, MTK_POLL_DELAY_US,
 				 MTK_POLL_TIMEOUT);
 	if (ret < 0)
@@ -602,14 +591,14 @@ static int scpsys_simple_pwrseq_on(struct scpsys_domain *pd)
 {
 	struct scpsys *scpsys = pd->scpsys;
 
-	/* Enable subsys clock input and trigger power domain reset state */
+	// Enable subsys clock input and trigger power domain reset state
 	regmap_clear_bits(scpsys->base, pd->data->ctl_offs, PWR_CLK_DIS_BIT);
 	regmap_clear_bits(scpsys->base, pd->data->ctl_offs, PWR_RST_B_BIT);
 
-	/* Wait for the hardware to stabilize */
+	// Wait for the hardware to stabilize
 	udelay(1);
 
-	/* Get out of reset: set power on */
+	// Get out of reset: set power on
 	regmap_set_bits(scpsys->base, pd->data->ctl_offs, PWR_RST_B_BIT);
 
 	return 0;
@@ -636,7 +625,7 @@ static int scpsys_modem_pwrseq_on(struct scpsys_domain *pd)
 
 	regmap_set_bits(scpsys->base, pd->data->ctl_offs, PWR_ON_BIT);
 
-	/* wait until PWR_ACK = 1 */
+	// wait until PWR_ACK = 1
 	ret = readx_poll_timeout(scpsys_domain_is_on, pd, tmp, tmp, MTK_POLL_DELAY_US,
 				 MTK_POLL_TIMEOUT);
 	if (ret < 0)
@@ -656,7 +645,7 @@ static int scpsys_modem_pwrseq_off(struct scpsys_domain *pd)
 	if (!MTK_SCPD_CAPS(pd, MTK_SCPD_SKIP_RESET_B))
 		regmap_clear_bits(scpsys->base, pd->data->ctl_offs, PWR_RST_B_BIT);
 
-	/* wait until PWR_ACK = 0 */
+	// wait until PWR_ACK = 0
 	ret = readx_poll_timeout(scpsys_domain_is_on, pd, tmp, !tmp, MTK_POLL_DELAY_US,
 				 MTK_POLL_TIMEOUT);
 	if (ret < 0)
@@ -723,20 +712,16 @@ static int scpsys_power_on(struct generic_pm_domain *genpd)
 	if (ret)
 		goto err_pwr_ack;
 
-	/*
-	 * In MT8189 mminfra power domain, the bus protect policy separates
-	 * into two parts, one is set before subsys clocks enabled, and another
-	 * need to enable after subsys clocks enable.
-	 */
+	// In MT8189 mminfra power domain, the bus protect policy separates
+	// into two parts, one is set before subsys clocks enabled, and another
+	// need to enable after subsys clocks enable.
 	ret = scpsys_bus_protect_disable(pd, BUS_PROT_IGNORE_SUBCLK);
 	if (ret < 0)
 		goto err_pwr_ack;
 
-	/*
-	 * In few Mediatek platforms(e.g. MT6779), the bus protect policy is
-	 * stricter, which leads to bus protect release must be prior to bus
-	 * access.
-	 */
+	// In few Mediatek platforms(e.g. MT6779), the bus protect policy is
+	// stricter, which leads to bus protect release must be prior to bus
+	// access.
 	if (!MTK_SCPD_CAPS(pd, MTK_SCPD_STRICT_BUS_PROTECTION)) {
 		ret = clk_bulk_prepare_enable(pd->num_subsys_clks,
 					      pd->subsys_clks);
@@ -818,7 +803,7 @@ static int scpsys_power_off_internal(struct scpsys_domain *pd)
 		ret = scpsys_ctl_pwrseq_off(pd);
 
 	if (ret < 0) {
-		/* Re-enable clocks so that next power off doesn't break the refcount */
+		// Re-enable clocks so that next power off doesn't break the refcount
 		int r = clk_bulk_prepare_enable(pd->num_subsys_clks, pd->subsys_clks);
 
 		if (r)
@@ -910,7 +895,7 @@ generic_pm_domain *scpsys_add_one_domain(struct scpsys *scpsys, struct device_no
 
 	num_clks = of_clk_get_parent_count(node);
 	if (num_clks > 0) {
-		/* Calculate number of subsys_clks */
+		// Calculate number of subsys_clks
 		of_property_for_each_string(node, "clock-names", prop, clk_name) {
 			char *subsys;
 
@@ -980,7 +965,7 @@ generic_pm_domain *scpsys_add_one_domain(struct scpsys *scpsys, struct device_no
 		pd->genpd.power_off = scpsys_hwv_power_off;
 		pd->genpd.power_on = scpsys_hwv_power_on;
 
-		/* HW-Voter code can be invoked in atomic context */
+		// HW-Voter code can be invoked in atomic context
 		pd->genpd.flags |= GENPD_FLAG_IRQ_SAFE;
 	}
 
@@ -1051,7 +1036,7 @@ static int scpsys_add_subdomain(struct scpsys *scpsys, struct device_node *paren
 			goto err_put_node;
 		}
 
-		/* recursive call to add all subdomains */
+		// recursive call to add all subdomains
 		ret = scpsys_add_subdomain(scpsys, child, domains_idx, num_domains);
 		if (ret)
 			goto err_put_node;
@@ -1079,24 +1064,21 @@ static void scpsys_remove_one_domain(struct scpsys_domain *pd, bool powered_on)
 	struct scpsys *scpsys = pd->scpsys;
 	int ret;
 
-	/*
-	 * We're in the error cleanup already, so we only complain,
-	 * but won't emit another error on top of the original one.
-	 */
+	// We're in the error cleanup already, so we only complain,
+	// but won't emit another error on top of the original one.
 	ret = pm_genpd_remove(&pd->genpd);
 	if (ret < 0)
 		dev_err(pd->scpsys->dev,
 			"failed to remove domain '%s' : %d - state may be inconsistent\n",
 			pd->genpd.name, ret);
 
-	/*
-	 * Domains with MTK_SCPD_KEEP_DEFAULT_OFF are registered as off and were
-	 * never powered on by this driver (nothing can use them before the
-	 * provider is added), so their clocks were never enabled. If the
-	 * bootloader left one on, running the power-off sequence here would
-	 * disable clocks that are not enabled.
-	 */
-	if (MTK_SCPD_CAPS(pd, MTK_SCPD_KEEP_DEFAULT_OFF))
+	// Domains with MTK_SCPD_KEEP_DEFAULT_OFF are registered as off and were
+	// never powered on by this driver (nothing can use them before the
+	// provider is added), so their clocks were never enabled. If the
+	// bootloader left one on, running the power-off sequence here would
+	// disable clocks that are not enabled. MTK_SCPD_ALWAYS_ON domains
+	// must likewise be left on.
+	if (MTK_SCPD_CAPS(pd, MTK_SCPD_KEEP_DEFAULT_OFF | MTK_SCPD_ALWAYS_ON))
 		goto put_clocks;
 
 	if (powered_on) {
@@ -1140,17 +1122,15 @@ static int scpsys_get_bus_protection_legacy(struct device *dev, struct scpsys *s
 	struct regmap *regmap[3];
 	int ret = 0;
 
-	/*
-	 * Legacy code retrieves a maximum of three bus protection handles:
-	 * some may be optional, or may not be, so the array of bp blocks
-	 * that is normally passed in as platform data must be dynamically
-	 * built in this case.
-	 *
-	 * Here, try to retrieve all of the regmaps that the legacy code
-	 * supported and then count the number of the ones that are present,
-	 * this makes it then possible to allocate the array of bus_prot
-	 * regmaps and convert all to the new style handling.
-	 */
+	// Legacy code retrieves a maximum of three bus protection handles:
+	// some may be optional, or may not be, so the array of bp blocks
+	// that is normally passed in as platform data must be dynamically
+	// built in this case.
+	//
+	// Here, try to retrieve all of the regmaps that the legacy code
+	// supported and then count the number of the ones that are present,
+	// this makes it then possible to allocate the array of bus_prot
+	// regmaps and convert all to the new style handling.
 	of_node_get(np);
 	node = of_find_node_with_property(np, "mediatek,infracfg");
 	if (node) {
@@ -1209,7 +1189,7 @@ static int scpsys_get_bus_protection_legacy(struct device *dev, struct scpsys *s
 		regmap[2] = NULL;
 	}
 
-	/* If no access controllers are needed, don't allocate and don't fail */
+	// If no access controllers are needed, don't allocate and don't fail
 	if (num_regmaps == 0) {
 		scpsys->bus_prot = NULL;
 		return 0;
@@ -1261,11 +1241,9 @@ static int scpsys_get_bus_protection(struct device *dev, struct scpsys *scpsys)
 		if (!node)
 			return -EINVAL;
 
-		/*
-		 * Index the bus protection regmaps so that we don't have to
-		 * find the right one by type with a loop at every execution
-		 * of power sequence(s).
-		 */
+		// Index the bus protection regmaps so that we don't have to
+		// find the right one by type with a loop at every execution
+		// of power sequence(s).
 		bp_type = soc->bus_prot_blocks[i];
 		scpsys->bus_prot_index[bp_type] = i;
 
@@ -1284,6 +1262,9 @@ static const struct of_device_id scpsys_of_match[] = {
 	{
 		.compatible = "mediatek,mt6735-power-controller",
 		.data = &mt6735_scpsys_data,
+	},
+	{
+		.compatible = "mediatek,mt6789-power-controller", .data = &mt6789_scpsys_data
 	},
 	{
 		.compatible = "mediatek,mt6795-power-controller",
@@ -1376,15 +1357,13 @@ static int scpsys_probe(struct platform_device *pdev)
 	if (!scpsys)
 		return -ENOMEM;
 
-	/*
-	 * Temporarily store the IDs of the power domains that are added as in
-	 * case of a probe deferral this can be used to correctly cleanup all
-	 * of what was added before.
-	 *
-	 * Note that this array is used only in the probe function and must be
-	 * freed at the end, regardless of whether all of the power domains were
-	 * probed successfully or any failure happened.
-	 */
+	// Temporarily store the IDs of the power domains that are added as in
+	// case of a probe deferral this can be used to correctly cleanup all
+	// of what was added before.
+	//
+	// Note that this array is used only in the probe function and must be
+	// freed at the end, regardless of whether all of the power domains were
+	// probed successfully or any failure happened.
 	added_pds_idx = devm_kmalloc_array(dev, num_domains, sizeof(*added_pds_idx), GFP_KERNEL);
 	if (!added_pds_idx)
 		return -ENOMEM;
@@ -1437,16 +1416,14 @@ static int scpsys_probe(struct platform_device *pdev)
 		return ret;
 	}
 
-	/*
-	 * Initially turn on all domains to make the domains usable
-	 * with !CONFIG_PM and to get the hardware in sync with the
-	 * software.  The unused domains will be switched off during
-	 * late_init time.
-	 *
-	 * Do this only once every domain has got its supply and clocks,
-	 * so that a probe deferral leaves the hardware as it was found:
-	 * the bootloader may still be using a domain that is already on.
-	 */
+	// Initially turn on all domains to make the domains usable
+	// with !CONFIG_PM and to get the hardware in sync with the
+	// software.  The unused domains will be switched off during
+	// late_init time.
+	//
+	// Do this only once every domain has got its supply and clocks,
+	// so that a probe deferral leaves the hardware as it was found:
+	// the bootloader may still be using a domain that is already on.
 	for (; num_powered_pds < num_added_pds; num_powered_pds++) {
 		struct scpsys_domain *pd;
 
