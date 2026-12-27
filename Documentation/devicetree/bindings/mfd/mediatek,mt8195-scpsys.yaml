@@ -19,6 +19,7 @@ properties:
   compatible:
     items:
       - enum:
+          - mediatek,mt6789-scpsys
           - mediatek,mt6795-scpsys
           - mediatek,mt6893-scpsys
           - mediatek,mt8167-scpsys
@@ -60,7 +61,7 @@ examples:
         #size-cells = <0>;
         #power-domain-cells = <1>;
 
-        /* sample of power domain nodes */
+        // sample of power domain nodes
         power-domain@MT8195_POWER_DOMAIN_PCIE_PHY {
           reg = <MT8195_POWER_DOMAIN_PCIE_PHY>;
           #power-domain-cells = <0>;
